@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Snake – Den franske revolusjonen • 8. trinn</title>
+<style>
+:root{--bg:#0c1020;--panel:#151a2b;--ink:#eef3fb;--muted:#9fb1d1;--line:#223059;--good:#42d392;--bad:#ff6b6b}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#0c1020;color:var(--ink);font:16px system-ui,Segoe UI,Roboto,Arial}
+header{text-align:center;background:#151a2b;border-bottom:1px solid var(--line);padding:8px 14px}
+h1{margin:0;font-size:18px}
+.wrap{max-width:640px;margin:auto;padding:6px}
+#canvasWrap{background:radial-gradient(640px 320px at 30% -8%,#18234a,#0c1020 60%);border:1px solid var(--line);border-radius:12px;padding:6px;margin:auto}
+canvas{display:block;width:100%;height:auto;background:#0a1020;border:1px solid #1b274b;border-radius:10px;touch-action:none;outline:none}
+#mobControls{display:grid;place-items:center;margin-top:8px}
+#mobControls .row{display:flex;gap:10px;justify-content:center;margin-top:6px}
+#mobControls button{width:56px;height:56px;font-size:26px;border-radius:12px;background:#1a274b;color:#fff;border:1px solid #223059;}
+#mobControls button:active{transform:scale(.95)}
+@media(min-width:900px){#mobControls{display:none}}
+#ui{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;margin-top:8px}
+.chip{display:inline-flex;gap:6px;align-items:center;background:#1a2240;border:1px solid var(--line);border-radius:999px;padding:4px 10px;margin:2px 3px;font-size:14px}
+button{appearance:none;background:#1b274b;color:var(--ink);border:1px solid var(--line);padding:8px 12px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer}
+button:active{transform:translateY(1px)}
+.btn-prim{background:#1b3b2e;border-color:#225a42}
+#modal,#summary{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50}
+.card{width:min(92vw,480px);background:#0f1734;border:1px solid #2a3a68;border-radius:14px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);text-align:center}
+.q-title{font-size:18px;margin:6px 0 10px}
+.opt{display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:10px;border:1px solid #2a3a68;background:#101833;color:#fff;cursor:pointer}
+.opt.correct{outline:2px solid var(--good)}
+.opt.wrong{outline:2px solid var(--bad)}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;justify-content:center}
+.good{color:var(--good)}.bad{color:var(--bad)}
+#hint{display:none;margin-top:8px;color:var(--muted);font-style:italic}
+#fasitWrap{text-align:center;margin-top:12px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+th,td{border:1px solid #2a3a68;padding:6px 8px;text-align:left}
+th{background:#1a2240}
+.summary-list{margin:10px 0;text-align:left}
+.summary-list li{margin:4px 0}
+#mistakes{display:none;margin-top:10px;max-height:220px;overflow:auto;text-align:left}
+#mistakes table{font-size:13px}
+.small{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><h1>Snake – Den franske revolusjonen • 8. trinn</h1></header>
+
+<div class="wrap" id="canvasWrap"><canvas id="game" width="480" height="320" tabindex="0"></canvas></div>
+
+<div id="mobControls">
+  <div class="row"><button id="up">⬆️</button></div>
+  <div class="row">
+    <button id="left">⬅️</button>
+    <button id="down">⬇️</button>
+    <button id="right">➡️</button>
+  </div>
+</div>
+
+<div id="ui" class="wrap">
+  <span class="chip">Poeng: <b id="score">0</b></span>
+  <span class="chip">Liv: <b id="lives">❤❤❤</b></span>
+  <span class="chip">Fart: <b id="speedShow">7</b></span>
+  <span class="chip">Topp: <b id="best">0</b></span>
+  <span class="chip">Igjen: <b id="left">0</b></span><br>
+  <button id="start" class="btn-prim">Start / Restart</button>
+  <button id="pause">Pause</button>
+  <label class="pill">Fart <input id="speed" type="range" min="4" max="16" value="7"></label>
+</div>
+
+<div id="fasitWrap" class="wrap">
+  <button id="toggleFasit" class="btn-prim">Vis fasit ▼</button>
+  <div id="fasit" style="display:none"></div>
+</div>
+
+<!-- Spørsmål (MCQ) -->
+<div id="modal">
+  <div class="card">
+    <div class="q-title" id="qText">Spørsmål</div>
+    <div id="opts"></div>
+    <div id="hint" class="small"></div>
+    <div class="row">
+      <button id="showHint" title="Vis riktig svar (gir færre poeng)">Vis fasit</button>
+      <button id="skip">Hopp over (–1 liv)</button>
+    </div>
+  </div>
+</div>
+
+<!-- Oppsummering -->
+<div id="summary">
+  <div class="card">
+    <h3>Oppsummering</h3>
+    <ul class="summary-list">
+      <li><b>Riktige uten fasit:</b> <span id="sum_ok_nohint">0</span></li>
+      <li><b>Riktige med fasit:</b> <span id="sum_ok_hint">0</span></li>
+      <li><b>Feil uten fasit:</b> <span id="sum_bad_nohint">0</span></li>
+      <li><b>Feil med fasit:</b> <span id="sum_bad_hint">0</span></li>
+      <li><b>Poeng:</b> <span id="sum_pts">0</span></li>
+      <li><b>Tid:</b> <span id="sum_time">0:00</span></li>
+    </ul>
+    <div class="row">
+      <button id="toggleMistakes">Vis feiloppgaver ▼</button>
+      <button id="summaryClose" class="btn-prim">Spill igjen</button>
+    </div>
+    <div id="mistakes"></div>
+  </div>
+</div>
+
+<script>
+/* rAF polyfill */
+(function(){var l=0,v=['ms','moz','webkit','o'];for(var i=0;i<v.length&&!window.requestAnimationFrame;i++){window.requestAnimationFrame=window[v[i]+'RequestAnimationFrame'];window.cancelAnimationFrame=window[v[i]+'CancelAnimationFrame']||window[v[i]+'CancelRequestAnimationFrame'];}
+if(!window.requestAnimationFrame){window.requestAnimationFrame=function(cb){var c=Date.now(),t=Math.max(0,16-(c-l));var id=setTimeout(function(){cb(c+t);},t);l=c+t;return id;};}
+if(!window.cancelAnimationFrame){window.cancelAnimationFrame=function(id){clearTimeout(id);};}})();
+
+/* Safe localStorage */
+var LS_OK=true;try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){LS_OK=false;}
+function lsGet(k){if(!LS_OK)return"0";try{return localStorage.getItem(k);}catch(e){return"0";}}
+function lsSet(k,v){if(!LS_OK)return;try{localStorage.setItem(k,v);}catch(e){}}
+
+/* 20 MCQ-spørsmål – blanding av fakta og begrepsforståelse (8. trinn) */
+var QUESTIONS=[
+ {q:"Hvilket slagord ble knyttet til revolusjonen?", a:["Frihet, likhet og brorskap","Tro, håp og kjærlighet","Fred, brød og jord","Gud, konge og fedreland"], c:0},
+ {q:"Hvilken hendelse minnes 14. juli (nasjonaldagen)?", a:["Stormingen av Bastillen","Henrettelsen av kongen","Napoleons kroning","Fredsavtalen i Paris"], c:0},
+ {q:"Hva var en viktig ÅRSAK til revolusjonen?", a:["Hungersnød og urettferdig stendersamfunn","For mange valg og for mye demokrati","For sterke fagforeninger","For høy lønn til bønder"], c:0},
+ {q:"Hva gjorde Nasjonalforsamlingen i august 1789?", a:["Avskaffet stendersamfunnet og tok over kirkegods","Kåret ny konge","Forbød all religion","Innførte keiserdømme"], c:0},
+ {q:"Hva heter dokumentet som sier at alle er født frie og like?", a:["Menneskerettighetserklæringen","Magna Carta","Versaillestraktaten","Code Napoléon"], c:0},
+ {q:"Hvem var sentral i utformingen av menneskerettighetserklæringen?", a:["Markien av Lafayette","Maximilien Robespierre","Napoleon Bonaparte","Jean-Jacques Rousseau"], c:0},
+ {q:"Hva krevde kvinnemarsjen mot Versailles i oktober 1789?", a:["Brød og lavere matpriser","Allmenn stemmerett for kvinner","Slutt på krigen mot Østerrike","Kongedømmets tilbakekomst"], c:0},
+ {q:"Hvilken konsekvens fikk kvinnemarsjen for kongefamilien?", a:["De ble flyttet til Paris og ble i praksis gisler","De flyktet til Østerrike","De fikk mer makt","De ble valgt inn i Nasjonalforsamlingen"], c:0},
+ {q:"Hva skjedde i 1791?", a:["Kongefamilien forsøkte å rømme men ble tatt","Napoleon tok makten","Robespierre ble styrtet","Det ble fred med Østerrike"], c:0},
+ {q:"Hva ble Frankrike i 1792?", a:["En republikk","Et nytt monarki","Et keiserdømme","En føderasjon"], c:0},
+ {q:"Hva var skrekkveldet (1793–1794)?", a:["En periode med omfattende henrettelser av mistenkte motstandere","En borgerkrig mot Vendee","En blokade fra Storbritannia","Et nytt kongehus"], c:0},
+ {q:"Hvem forbindes sterkest med skrekkveldet?", a:["Maximilien Robespierre","Lafayette","Danton","Marie Antoinette"], c:0},
+ {q:"Hva skjedde med Ludvig 16.?", a:["Han ble henrettet i 1793","Han abdiserte og flyktet","Han ble valgt til president","Han ble tatt til nåde og beholdt tittelen"], c:0},
+ {q:"Hva er nasjonalisme i denne perioden?", a:["Sterk tilhørighet til nasjonen/folket i stedet for kongen","Tro på et verdenssamfunn uten grenser","Lokalpatriotisme for byen sin","Ønske om kolonier"], c:0},
+ {q:"Hvilke farger ble nasjonalsymbol under revolusjonen?", a:["Rødt, hvitt og blått","Svart og gult","Grønt og hvitt","Blått og gult"], c:0},
+ {q:"Hva var Thermidor-reaksjonen (1794)?", a:["Perioden etter at Robespierre ble styrtet","En bondeopprørsperiode før 1789","Napoleons første regjering","En fredsavtale med Preussen"], c:0},
+ {q:"Hva kaltes styreformen som fulgte etter skrekkveldet fram til 1799?", a:["Direktoratet","Konsulatet","Riksrådet","Generalstaten"], c:0},
+ {q:"Hvem tok makten i 1799?", a:["Napoleon Bonaparte","Georges Danton","Ludvig 18.","Talleyrand"], c:0},
+ {q:"Hvem var dronningen som også ble henrettet?", a:["Marie Antoinette","Maria Stuart","Josefina","Anna av Østerrike"], c:0},
+ {q:"Hvorfor fryktet nabolandene som Østerrike revolusjonen?", a:["De fryktet at revolusjonen skulle spre seg til dem","De ønsket å hjelpe Frankrike","De var allierte med Frankrike","De trengte fransk brød"], c:0}
+];
+
+/* Fasit-tabell */
+var f=document.getElementById("fasit");
+(function(){
+  var html="<table><tr><th>#</th><th>Spørsmål</th><th>Riktig svar</th></tr>";
+  for(var i=0;i<QUESTIONS.length;i++){
+    var q=QUESTIONS[i];
+    html+="<tr><td>"+(i+1)+"</td><td>"+q.q+"</td><td>"+q.a[q.c]+"</td></tr>";
+  }
+  html+="</table>";
+  f.innerHTML=html;
+})();
+document.getElementById("toggleFasit").onclick=function(e){
+  var open=f.style.display==="none";
+  f.style.display=open?"block":"none";
+  e.target.textContent=open?"Skjul fasit ▲":"Vis fasit ▼";
+};
+
+/* DOM */
+var cv=document.getElementById('game'),ctx=cv.getContext('2d');cv.setAttribute('tabindex','0');
+var ui={score:document.getElementById('score'),lives:document.getElementById('lives'),best:document.getElementById('best'),
+         speed:document.getElementById('speed'),speedShow:document.getElementById('speedShow'),
+         start:document.getElementById('start'),pause:document.getElementById('pause'),
+         left:document.getElementById('left')};
+var modal=document.getElementById('modal'), qText=document.getElementById('qText'),
+    optsWrap=document.getElementById('opts'), showHintBtn=document.getElementById('showHint'),
+    skipBtn=document.getElementById('skip'), hint=document.getElementById('hint');
+var sumEl={ok_nohint:document.getElementById('sum_ok_nohint'),ok_hint:document.getElementById('sum_ok_hint'),
+           bad_nohint:document.getElementById('sum_bad_nohint'),bad_hint:document.getElementById('sum_bad_hint'),
+           pts:document.getElementById('sum_pts'),time:document.getElementById('sum_time')};
+var summary=document.getElementById('summary'), summaryClose=document.getElementById('summaryClose'),
+    toggleMistakesBtn=document.getElementById('toggleMistakes'), mistakesDiv=document.getElementById('mistakes');
+
+var LS_KEY="snake_revolusjon_best";ui.best.textContent=lsGet(LS_KEY)||"0";
+
+/* Mindre spillflate */
+var grid=20;
+var cols=Math.floor(cv.width/grid), rows=Math.floor(cv.height/grid);
+
+/* Stabil fit (låser til ~480×320) */
+function fit(){
+  var wrap=document.getElementById('canvasWrap');
+  var w=Math.min(480, Math.max(360, Math.floor(wrap.getBoundingClientRect().width-12)));
+  var h=Math.floor(w*2/3);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;cols=Math.floor(w/grid);rows=Math.floor(h/grid);}
+}
+window.addEventListener('resize',fit);
+
+/* Blokker side-scroll ved piltaster/space (PC) */
+function blockScrollKeys(e){
+  var k=e.key||e.code||""; var c=e.keyCode||0;
+  if(k==="ArrowUp"||k==="ArrowDown"||k==="ArrowLeft"||k==="ArrowRight"||k===" "||c===32||c===37||c===38||c===39||c===40){
+    e.preventDefault();
+  }
+}
+window.addEventListener('keydown',blockScrollKeys,{passive:false});
+
+/* Utils */
+function rand(n){return Math.floor(Math.random()*n);}
+function hearts(n){return new Array(n+1).join("❤");}
+function flash(msg,ok,t){if(typeof t==="undefined")t=900;var e=document.createElement('div');e.textContent=msg;
+e.style.position="fixed";e.style.left="50%";e.style.top="12px";e.style.transform="translateX(-50%)";
+e.style.background=ok?"#1f503a":"#5b2230";e.style.color="#fff";e.style.padding="10px 14px";e.style.borderRadius="10px";e.style.zIndex=99;
+document.body.appendChild(e);setTimeout(function(){if(e&&e.parentNode)e.parentNode.removeChild(e);},t); }
+function fmtTime(ms){var s=Math.floor(ms/1000),m=Math.floor(s/60);s%=60;return m+":"+(s<10?"0"+s:s);}
+
+/* Runde/statistikk */
+var snake,dir,nextDir,score,lives,paused=true,loopId=null,lastTick=0,speedMs=1000/7;
+var growth=0,usedHint=false;
+var remaining=[], stats=null, mistakes=[];
+var currentQ=null;
+var apples=[]; // {x,y,q}
+
+/* Stat-objekt */
+function newStats(){
+  return {start:Date.now(), end:0,
+          ok_nohint:0, ok_hint:0, bad_nohint:0, bad_hint:0,
+          points:0};
+}
+function updateLeft(){ ui.left.textContent=String(remaining.length); }
+function copy(pt){return{x:pt.x,y:pt.y};}
+
+/* Kollisjonssjekk */
+function isOnSnake(x,y){
+  for(var i=0;i<snake.length;i++){ if(snake[i].x===x && snake[i].y===y) return true; }
+  return false;
+}
+function isOnApples(x,y){
+  for(var i=0;i<apples.length;i++){ if(apples[i].x===x && apples[i].y===y) return true; }
+  return false;
+}
+function freeCell(){
+  var tries=0,x,y;
+  do{
+    x=rand(cols); y=rand(rows); tries++;
+    if(tries>500) break;
+  }while(isOnSnake(x,y) || isOnApples(x,y));
+  return {x:x,y:y};
+}
+
+/* Plasser ALLE epler (ett per spørsmål) */
+function placeAllApples(){
+  apples=[];
+  for(var i=0;i<remaining.length;i++){
+    var c=freeCell();
+    apples.push({x:c.x,y:c.y,q:remaining[i]});
+  }
+}
+
+/* Reset / start */
+function reset(){
+  fit();
+  remaining=QUESTIONS.slice(); // én runde gjennom alle 20
+  stats=newStats();
+  mistakes=[];
+  snake=[{x:Math.floor(cols/2),y:Math.floor(rows/2)}];
+  dir={x:1,y:0};nextDir={x:1,y:0};score=0;lives=3;growth=0;
+  ui.score.textContent=String(score);ui.lives.textContent=hearts(3);
+  placeAllApples(); updateLeft();
+  paused=false;
+  if(loopId)cancelAnimationFrame(loopId);
+  draw();loopId=requestAnimationFrame(tick);
+  cv.focus();
+}
+
+/* Tegn */
+function draw(){
+  ctx.fillStyle="#0a1020";ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle="rgba(34,48,89,.6)";
+  var i;for(i=0;i<=cols;i++){ctx.beginPath();ctx.moveTo(i*grid,0);ctx.lineTo(i*grid,cv.height);ctx.stroke();}
+  for(i=0;i<=rows;i++){ctx.beginPath();ctx.moveTo(0,i*grid);ctx.lineTo(cv.width,i*grid);ctx.stroke();}
+  /* epler */
+  ctx.font="bold 16px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+  for(i=0;i<apples.length;i++){
+    var a=apples[i];
+    ctx.fillText("🍎",a.x*grid+grid/2,a.y*grid+grid/2);
+  }
+  /* slange */
+  ctx.fillStyle="#79c8ff";
+  for(i=0;i<snake.length;i++){
+    var s=snake[i],x=s.x*grid,y=s.y*grid;ctx.fillRect(x+2,y+2,grid-4,grid-4);
+    if(i===0){ctx.fillStyle="#0b1020";ctx.fillRect(x+5,y+7,3,3);ctx.fillRect(x+grid-8,y+7,3,3);ctx.fillStyle="#79c8ff";}
+  }
+}
+
+/* Loop */
+function tick(ts){
+  fit();
+  if(remaining.length===0 && summary.style.display!=="flex"){ endRound(); return; }
+  if(paused){draw();loopId=requestAnimationFrame(tick);return;}
+  if(ts-lastTick<speedMs){loopId=requestAnimationFrame(tick);return;}
+  lastTick=ts;
+
+  if(!(nextDir.x===-dir.x&&nextDir.y===-dir.y))dir=nextDir;
+
+  var head=copy(snake[0]);head.x+=dir.x;head.y+=dir.y;
+  if(head.x<0)head.x=cols-1;else if(head.x>=cols)head.x=0;
+  if(head.y<0)head.y=rows-1;else if(head.y>=rows)head.y=0;
+
+  /* kollisjon med hale */
+  for(var i=0;i<snake.length;i++){ if(snake[i].x===head.x&&snake[i].y===head.y){ loseLife("Halen"); loopId=requestAnimationFrame(tick); return; } }
+
+  snake.unshift(head);
+
+  /* spiste eple? */
+  var ateIndex=-1;
+  for(var j=0;j<apples.length;j++){
+    if(apples[j].x===head.x && apples[j].y===head.y){ ateIndex=j; break; }
+  }
+  if(ateIndex>-1){
+    var eaten=apples.splice(ateIndex,1)[0];
+    currentQ=eaten.q;
+    /* fjern fra remaining for å oppdatere "Igjen" umiddelbart */
+    for(var r=0;r<remaining.length;r++){ if(remaining[r]===currentQ){ remaining.splice(r,1); break; } }
+    updateLeft();
+    paused=true; ask(); /* åpner MCQ-modal */
+  }else{
+    if(growth>0) growth--; else snake.pop();
+  }
+
+  draw();loopId=requestAnimationFrame(tick);
+}
+
+/* MCQ-modal */
+function shuffle(arr){
+  var a=arr.slice(); for(var i=a.length-1;i>0;i--){var k=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[k];a[k]=t;} return a;
+}
+function buildOptions(q){
+  optsWrap.innerHTML="";
+  var indices=[0,1,2,3];
+  var order=shuffle(indices);
+  /* map: vis alternativer i tilfeldig rekkefølge, men behold info om hvem som er riktig */
+  order.forEach(function(idx){
+    var b=document.createElement('button');
+    b.className='opt';
+    b.textContent=q.a[idx];
+    b.dataset.correct = (idx===q.c) ? "1" : "0";
+    b.onclick=function(){
+      selectOption(b);
+    };
+    optsWrap.appendChild(b);
+  });
+}
+function selectOption(btn){
+  var correct = btn.dataset.correct==="1";
+  var buttons = Array.prototype.slice.call(optsWrap.querySelectorAll('.opt'));
+  buttons.forEach(function(b){
+    var isC = b.dataset.correct==="1";
+    b.classList.add(isC?'correct':'wrong');
+    b.disabled=true;
+  });
+  handleAnswer(correct);
+}
+function ask(){
+  usedHint=false;
+  qText.textContent=currentQ.q;
+  buildOptions(currentQ);
+  hint.style.display="none"; hint.textContent="";
+  modal.style.display="flex";
+}
+function registerMistake(chosenText){
+  mistakes.push({q:currentQ.q, correct:currentQ.a[currentQ.c], chosen:chosenText||"", usedHint:usedHint});
+}
+function handleAnswer(ok){
+  var pts=usedHint?5:10;
+  if(ok){
+    growth+=2;
+    score+=pts; ui.score.textContent=String(score);
+    if(usedHint) stats.ok_hint++; else stats.ok_nohint++;
+    stats.points=score; flash("Riktig +"+pts,true);
+    speedMs=Math.max(1000/16,speedMs*0.985);
+  }else{
+    var chosen="";
+    var mark=optsWrap.querySelector('.opt.wrong');
+    if(mark) chosen=mark.textContent||"";
+    if(usedHint) stats.bad_hint++; else stats.bad_nohint++;
+    registerMistake(chosen);
+    loseLife("Feil");
+    if(lives<=0){ return; }
+  }
+  setTimeout(function(){
+    modal.style.display="none";
+    try{cv.focus();}catch(e){}
+    currentQ=null;
+    if(remaining.length===0){ endRound(); return; }
+    paused=false;
+  }, 550);
+}
+
+/* Hint og hopp over */
+showHintBtn.onclick=function(){
+  usedHint=true;
+  hint.style.display="block";
+  hint.textContent="Fasit: "+currentQ.a[currentQ.c]+" (5 poeng ved riktig)";
+  /* marker riktig svar visuelt */
+  var btns=optsWrap.querySelectorAll('.opt');
+  btns.forEach(function(b){
+    if(b.dataset.correct==="1"){ b.classList.add('correct'); }
+  });
+};
+skipBtn.onclick=function(){
+  modal.style.display="none";
+  try{cv.focus();}catch(e){}
+  stats.bad_nohint++; registerMistake("(hoppet over)");
+  loseLife("Hoppet over");
+  if(lives<=0){ return; }
+  currentQ=null;
+  if(remaining.length===0){ endRound(); return; }
+  paused=false;
+};
+
+/* Liv */
+function hearts(n){return new Array(n+1).join("❤");}
+function loseLife(r){
+  lives--; ui.lives.textContent=hearts(Math.max(lives,0)); flash(r+"! – 1 liv", false, 1000);
+  if(lives<=0){ endRound(); return; }
+  snake=[{x:Math.floor(cols/2),y:Math.floor(rows/2)}]; dir={x:1,y:0}; nextDir={x:1,y:0}; growth=0;
+}
+
+/* Oppsummering */
+function buildMistakesTable(){
+  if(!mistakes.length){
+    mistakesDiv.innerHTML="<p class='good'>Ingen feil – bra jobba!</p>";
+    return;
+  }
+  var html="<table><tr><th>Spørsmål</th><th>Riktig svar</th><th>Ditt svar</th><th>Hint?</th></tr>";
+  for(var i=0;i<mistakes.length;i++){
+    var m=mistakes[i];
+    html+="<tr><td>"+m.q+"</td><td>"+m.correct+"</td><td>"+(m.chosen?m.chosen:"")+"</td><td>"+(m.usedHint?"Ja":"Nei")+"</td></tr>";
+  }
+  html+="</table>";
+  mistakesDiv.innerHTML=html;
+}
+function endRound(){
+  paused=true;
+  var now=Date.now();
+  if(stats && !stats.end){ stats.end=now; }
+  var best=parseInt(lsGet(LS_KEY)||"0",10)||0;
+  if(score>best){ lsSet(LS_KEY,String(score)); ui.best.textContent=String(score); }
+  sumEl.ok_nohint.textContent=String(stats.ok_nohint||0);
+  sumEl.ok_hint.textContent=String(stats.ok_hint||0);
+  sumEl.bad_nohint.textContent=String(stats.bad_nohint||0);
+  sumEl.bad_hint.textContent=String(stats.bad_hint||0);
+  sumEl.pts.textContent=String(score||0);
+  var elapsed = (stats && stats.start)? (now - stats.start) : 0;
+  sumEl.time.textContent=fmtTime(elapsed);
+  buildMistakesTable();
+  mistakesDiv.style.display="none";
+  toggleMistakesBtn.textContent="Vis feiloppgaver ▼";
+  summary.style.display="flex";
+}
+summaryClose.onclick=function(){ summary.style.display="none"; reset(); };
+toggleMistakesBtn.onclick=function(){
+  var show=mistakesDiv.style.display==="none";
+  mistakesDiv.style.display=show?"block":"none";
+  toggleMistakesBtn.textContent=show?"Skjul feiloppgaver ▲":"Vis feiloppgaver ▼";
+};
+
+/* Kontroller */
+function setDir(dx,dy){ if(dx===-dir.x&&dy===-dir.y) return; nextDir={x:dx,y:dy}; }
+window.addEventListener('keydown',function(e){
+  var k=(e.key||e.code||"").toLowerCase();
+  if(k==="arrowup"||k==="w") setDir(0,-1);
+  else if(k==="arrowdown"||k==="s") setDir(0,1);
+  else if(k==="arrowleft"||k==="a") setDir(-1,0);
+  else if(k==="arrowright"||k==="d") setDir(1,0);
+});
+document.getElementById('up').onclick=function(){setDir(0,-1);};
+document.getElementById('down').onclick=function(){setDir(0,1);};
+document.getElementById('left').onclick=function(){setDir(-1,0);};
+document.getElementById('right').onclick=function(){setDir(1,0);};
+
+/* UI */
+ui.start.onclick=function(){speedMs=1000/Number(ui.speed.value||7);ui.speedShow.textContent=String(ui.speed.value||7);reset();};
+ui.pause.onclick=function(){paused=!paused;ui.pause.textContent=paused?"Fortsett":"Pause";};
+ui.speed.addEventListener('input',function(){ui.speedShow.textContent=String(ui.speed.value||7);speedMs=1000/Number(ui.speed.value||7);});
+
+/* Boot */
+fit();reset();
+</script>
+</body>
+</html>
